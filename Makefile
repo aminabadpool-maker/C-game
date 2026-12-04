@@ -15,3 +15,7 @@ clean:
 	rm -f $(TARGET) sim_report.txt
 
 .PHONY: all run clean
+
+stress: all
+	cc -std=c11 -Wall -Wextra -Werror -O2 -o stress_test stress_test.c
+	./stress_test
