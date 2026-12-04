@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define MAX_AGENTS 50
+#define MAX_AGENTS 100
 
 typedef enum {
     AGENT_PROFILE_EXPLORER = 0,

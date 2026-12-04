@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     const int world_w = 25;
     const int world_h = 25;
     const size_t resource_count = 30;
-    int total_ticks = 300;
+    int total_ticks = 2000;
     unsigned int seed = 20261204u;
 
     if (argc >= 2) {
