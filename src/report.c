@@ -1,20 +1,21 @@
 #include "report.h"
 #include <stdio.h>
 
-extern int agent_telemetry_summary(const AgentPool *pool, int ticks, char *buf, size_t cap);
+extern int agent_telemetry_exact_summary(const AgentPool *pool, int ticks, long long total_moves, long long total_claims, long long total_grants, char *buf, size_t cap);
 
 static void write_report_stream(FILE *out, const World *w, const AgentPool *pool, int total_ticks, unsigned int seed) {
     if (!out || !w || !pool) return;
 
-    int total_moves = 0;
-    int total_claims = 0;
+    long long sum_moves = 0;
+    long long sum_claims = 0;
+    long long sum_grants = (long long)w->total_resource_grants;
     int top_err_agent_id = -1;
     int top_err_count = -1;
 
     for (size_t i = 0; i < pool->count; i++) {
         const Agent *a = &pool->items[i];
-        total_moves += a->moves_count;
-        total_claims += a->claims_count;
+        sum_moves += (long long)a->moves_count;
+        sum_claims += (long long)a->claims_count;
         int errs = agent_total_errors(a);
         if (errs > top_err_count) {
             top_err_count = errs;
@@ -27,11 +28,11 @@ static void write_report_stream(FILE *out, const World *w, const AgentPool *pool
                              pool->total_conflict_errors +
                              pool->total_burst_errors;
 
-    fprintf(out, "=== C-game 50-Agent Stress Report ===\n");
+    fprintf(out, "=== C-game %zu-Agent Stress Report ===\n", pool->count);
     fprintf(out, "Seed: %u | World: %dx%d | Agents: %zu | Ticks: %d\n",
             seed, w->width, w->height, pool->count, total_ticks);
-    fprintf(out, "Total Moves: %d | Total Claims: %d | Resource Grants: %d\n",
-            total_moves, total_claims, w->total_resource_grants);
+    fprintf(out, "Total Moves: %lld | Total Claims: %lld | Resource Grants: %lld\n",
+            sum_moves, sum_claims, sum_grants);
     fprintf(out, "Errors -> Boundary: %d | Resource Starved: %d | Cell Conflict: %d | Burst Overload: %d\n",
             pool->total_boundary_errors,
             pool->total_resource_errors,
@@ -39,6 +40,11 @@ static void write_report_stream(FILE *out, const World *w, const AgentPool *pool
             pool->total_burst_errors);
     fprintf(out, "Total Anomalies/Bugs Detected: %d | Top Noisy Agent: #%d (%d issues)\n",
             grand_total_errors, top_err_agent_id, top_err_count);
+
+    char telem_buf[256];
+    if (agent_telemetry_exact_summary(pool, total_ticks, sum_moves, sum_claims, sum_grants, telem_buf, sizeof(telem_buf)) > 0) {
+        fprintf(out, "%s\n", telem_buf);
+    }
 }
 
 void report_print_and_save(const World *w, const AgentPool *pool, int total_ticks, unsigned int seed, const char *filepath) {
@@ -49,16 +55,6 @@ void report_print_and_save(const World *w, const AgentPool *pool, int total_tick
         if (fp) {
             write_report_stream(fp, w, pool, total_ticks, seed);
             fclose(fp);
-        }
-    }
-
-    char telem_buf[256];
-    if (agent_telemetry_summary(pool, total_ticks, telem_buf, sizeof(telem_buf)) > 0) {
-        printf("%s\n", telem_buf);
-        FILE *rf = fopen("sim_report.txt", "a");
-        if (rf) {
-            fprintf(rf, "%s\n", telem_buf);
-            fclose(rf);
         }
     }
 }
