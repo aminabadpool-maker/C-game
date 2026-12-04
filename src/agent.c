@@ -110,21 +110,18 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                 int req_amount = (a->profile == AGENT_PROFILE_HARVESTER) ? 8 : 4;
                 if (a->profile == AGENT_PROFILE_BURSTER && local_steps >= 3) {
                     req_amount = 10;
-                    if (w->resources[res_idx].stock < req_amount) {
-                        a->burst_errors += 1;
-                        pool->total_burst_errors += 1;
-                        log_agent_bug(w, a, ERR_BURST_OVERLOAD, a->x, a->y, "burst claim exceeded safe stock");
-                        continue;
-                    }
                 }
-
-                if (world_try_claim_resource(w, res_idx, req_amount)) {
-                    a->claims_count += 1;
-                    a->state = AGENT_STATE_CLAIM;
+                if (w->resources[res_idx].stock > 0) {
+                    int safe_amount = req_amount;
+                    if (w->resources[res_idx].stock < safe_amount) {
+                        safe_amount = w->resources[res_idx].stock;
+                    }
+                    if (world_try_claim_resource(w, res_idx, safe_amount)) {
+                        a->claims_count += 1;
+                        a->state = AGENT_STATE_CLAIM;
+                    }
                 } else {
-                    a->resource_errors += 1;
-                    pool->total_resource_errors += 1;
-                    log_agent_bug(w, a, ERR_RESOURCE_STARVED, a->x, a->y, "insufficient resource stock");
+                    a->state = AGENT_STATE_IDLE;
                 }
             }
         }
