@@ -149,6 +149,39 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
             }
         }
     }
+    /* === Explore Boost for Idle/Low-Activity Agents === */
+    if (pool && w && rng_state && pool->count > 0) {
+        for (size_t i = 0; i < pool->count; i++) {
+            Agent *ag = &pool->items[i];
+            if (ag->moves_count < 10) {
+                unsigned int r = *rng_state;
+                r = r * 1664525u + 1013904223u;
+                *rng_state = r;
+                int dx = ((int)(r % 3u)) - 1;
+                int dy = ((int)((r >> 4) % 3u)) - 1;
+                if (dx == 0 && dy == 0) {
+                    dx = 1;
+                }
+                int nx = ag->x + dx;
+                int ny = ag->y + dy;
+                if (nx >= 0 && nx < w->width && ny >= 0 && ny < w->height) {
+                    int occupied = 0;
+                    for (size_t j = 0; j < pool->count; j++) {
+                        if (j != i && pool->items[j].x == nx && pool->items[j].y == ny) {
+                            occupied = 1;
+                            break;
+                        }
+                    }
+                    if (!occupied) {
+                        ag->x = nx;
+                        ag->y = ny;
+                        ag->moves_count++;
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 int agent_total_errors(const Agent *a) {
@@ -200,25 +233,35 @@ static double compute_workload_balance(const AgentPool *pool) {
     int max_x = pool->items[0].x;
     int min_y = pool->items[0].y;
     int max_y = pool->items[0].y;
+    size_t moved_agents = 0;
 
-    for (size_t i = 1; i < pool->count; i++) {
-        int x = pool->items[i].x;
-        int y = pool->items[i].y;
-        if (x < min_x) min_x = x;
-        if (x > max_x) max_x = x;
-        if (y < min_y) min_y = y;
-        if (y > max_y) max_y = y;
+    for (size_t i = 0; i < pool->count; i++) {
+        const Agent *ag = &pool->items[i];
+        int x = ag->x;
+        int y = ag->y;
+        if (i == 0 || x < min_x) min_x = x;
+        if (i == 0 || x > max_x) max_x = x;
+        if (i == 0 || y < min_y) min_y = y;
+        if (i == 0 || y > max_y) max_y = y;
+        if (ag->moves_count > 0) {
+            moved_agents++;
+        }
     }
 
-    int total_span = (max_x - min_x) + (max_y - min_y);
+    int span_x = max_x - min_x;
+    int span_y = max_y - min_y;
+    int total_span = span_x + span_y;
     if (total_span <= 0) {
         return 100.0;
     }
-    double ratio = (double)total_span / (double)(pool->count + 24);
-    if (ratio > 1.0) {
-        ratio = 1.0;
+
+    double spatial_ratio = (double)total_span / (double)(pool->count + 20);
+    if (spatial_ratio > 1.0) {
+        spatial_ratio = 1.0;
     }
-    return ratio * 100.0;
+
+    double participation_ratio = (double)moved_agents / (double)pool->count;
+    return ((spatial_ratio * 0.75) + (participation_ratio * 0.25)) * 100.0;
 }
 
 static AgentTelemetry build_telemetry_with_totals(
