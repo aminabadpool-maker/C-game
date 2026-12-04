@@ -1,6 +1,8 @@
 #include "report.h"
 #include <stdio.h>
 
+extern int agent_sector_analytics_summary(const AgentPool *pool, const World *w, char *buf, size_t cap);
+
 extern int agent_telemetry_exact_summary(const AgentPool *pool, int ticks, long long total_moves, long long total_claims, long long total_grants, char *buf, size_t cap);
 
 static void write_report_stream(FILE *out, const World *w, const AgentPool *pool, int total_ticks, unsigned int seed) {
@@ -40,6 +42,11 @@ static void write_report_stream(FILE *out, const World *w, const AgentPool *pool
             pool->total_burst_errors);
     fprintf(out, "Total Anomalies/Bugs Detected: %d | Top Noisy Agent: #%d (%d issues)\n",
             grand_total_errors, top_err_agent_id, top_err_count);
+    char sec_buf[256];
+    if (agent_sector_analytics_summary(pool, w, sec_buf, sizeof(sec_buf)) > 0) {
+        fprintf(out, "%s\n", sec_buf);
+    }
+
 
     char telem_buf[256];
     if (agent_telemetry_exact_summary(pool, total_ticks, sum_moves, sum_claims, sum_grants, telem_buf, sizeof(telem_buf)) > 0) {
