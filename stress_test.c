@@ -63,7 +63,7 @@ int main(void) {
         112233u, 987654u, 246810u, 135791u, 808080u
     };
     const size_t n = sizeof(seeds) / sizeof(seeds[0]);
-    const int ticks = 2000;
+    const int ticks = 5000;
 
     FILE *csv = fopen("stress_summary.txt", "w");
     assert(csv != NULL);
