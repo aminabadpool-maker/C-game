@@ -2,26 +2,37 @@
 #include "report.h"
 #include "world.h"
 #include <stdio.h>
+#include <stdlib.h>
 
-int main(void) {
-    const int WORLD_W = 25;
+int main(int argc, char **argv) {
+    const int world_w = 25;
     const int world_h = 25;
-    const size_t RESOURCE_COUNT = 30;
-    const int TOTAL_TICKS = 300;
-    const unsigned int SEED = 20261204u;
+    const size_t resource_count = 30;
+    int total_ticks = 300;
+    unsigned int seed = 20261204u;
+
+    if (argc >= 2) {
+        seed = (unsigned int)strtoul(argv[1], NULL, 10);
+    }
+    if (argc >= 3) {
+        int parsed_ticks = atoi(argv[2]);
+        if (parsed_ticks > 0) {
+            total_ticks = parsed_ticks;
+        }
+    }
 
     World world;
     AgentPool pool;
-    unsigned int rng = SEED;
+    unsigned int rng = seed;
 
-    world_init(&world, WORLD_W, world_h, RESOURCE_COUNT, SEED);
-    agent_pool_init(&pool, &world, MAX_AGENTS, SEED);
+    world_init(&world, world_w, world_h, resource_count, seed);
+    agent_pool_init(&pool, &world, MAX_AGENTS, seed);
 
-    for (int tick = 1; tick <= TOTAL_TICKS; tick++) {
+    for (int tick = 1; tick <= total_ticks; tick++) {
         world_begin_tick(&world, tick);
         agent_pool_step(&pool, &world, &rng);
     }
 
-    report_print_and_save(&world, &pool, TOTAL_TICKS, SEED, "sim_report.txt");
+    report_print_and_save(&world, &pool, total_ticks, seed, "sim_report.txt");
     return 0;
 }
