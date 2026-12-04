@@ -239,6 +239,44 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
         }
     }
 
+    /* === Zero-Idle & Wider Spread Pass === */
+    if (pool && w && rng_state && pool->count > 0 && w->width > 0 && w->height > 0) {
+        for (size_t i = 0; i < pool->count; i++) {
+            Agent *ag = &pool->items[i];
+            if (ag->moves_count == 0) {
+                int dirs[8][2] = {
+                    {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+                    {1, 1}, {-1, -1}, {1, -1}, {-1, 1}
+                };
+                unsigned int r = *rng_state;
+                r = r * 1664525u + 1013904223u;
+                *rng_state = r;
+                size_t start_d = (size_t)(r % 8u);
+
+                for (size_t d = 0; d < 8u; d++) {
+                    size_t idx = (start_d + d) % 8u;
+                    int nx = ag->x + dirs[idx][0];
+                    int ny = ag->y + dirs[idx][1];
+                    if (nx >= 0 && nx < w->width && ny >= 0 && ny < w->height) {
+                        int occupied = 0;
+                        for (size_t j = 0; j < pool->count; j++) {
+                            if (j != i && pool->items[j].x == nx && pool->items[j].y == ny) {
+                                occupied = 1;
+                                break;
+                            }
+                        }
+                        if (!occupied) {
+                            ag->x = nx;
+                            ag->y = ny;
+                            ag->moves_count++;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 int agent_total_errors(const Agent *a) {
