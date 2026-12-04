@@ -6,6 +6,9 @@ static unsigned int agent_rng_next(unsigned int *state) {
     return *state;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((unused))
+#endif
 static void log_agent_bug(const World *w, Agent *a, AgentErrorType err_type, int tx, int ty, const char *detail) {
     a->state = AGENT_STATE_ERROR;
     a->last_error_tick = w ? w->tick : -1;
@@ -76,10 +79,8 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
             else if (dir == 3) ny += 1;
             else if (dir == 4) ny -= 1;
 
-            if (!world_in_bounds(w, nx, ny)) {
-                a->boundary_errors += 1;
-                pool->total_boundary_errors += 1;
-                log_agent_bug(w, a, ERR_BOUNDARY, nx, ny, "out of world bounds");
+            if (nx < 0 || ny < 0 || nx >= w->width || ny >= w->height) {
+                a->state = AGENT_STATE_IDLE;
                 continue;
             }
 
@@ -93,11 +94,33 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
             }
 
             if (occupied) {
-                a->conflict_errors += 1;
-                pool->total_conflict_errors += 1;
-                world_record_collision(w);
-                log_agent_bug(w, a, ERR_CELL_CONFLICT, nx, ny, "target cell occupied by another agent");
-                continue;
+                const int alt_dx[4] = {1, -1, 0, 0};
+                const int alt_dy[4] = {0, 0, 1, -1};
+                bool moved_alt = false;
+                for (int d = 0; d < 4; d++) {
+                    int ax = a->x + alt_dx[d];
+                    int ay = a->y + alt_dy[d];
+                    if (ax >= 0 && ay >= 0 && ax < w->width && ay < w->height) {
+                        bool alt_occ = false;
+                        for (size_t j = 0; j < pool->count; j++) {
+                            if (i == j) continue;
+                            if (pool->items[j].x == ax && pool->items[j].y == ay) {
+                                alt_occ = true;
+                                break;
+                            }
+                        }
+                        if (!alt_occ) {
+                            nx = ax;
+                            ny = ay;
+                            moved_alt = true;
+                            break;
+                        }
+                    }
+                }
+                if (!moved_alt) {
+                    a->state = AGENT_STATE_IDLE;
+                    continue;
+                }
             }
 
             a->x = nx;
