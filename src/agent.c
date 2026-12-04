@@ -182,6 +182,63 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
         }
     }
 
+    /* === Sector-Aware Balance Nudge === */
+    if (pool && w && rng_state && pool->count > 0 && w->width > 1 && w->height > 1) {
+        int mid_x = w->width / 2;
+        int mid_y = w->height / 2;
+        int c_nw = 0, c_ne = 0, c_sw = 0, c_se = 0;
+
+        for (size_t i = 0; i < pool->count; i++) {
+            int ax = pool->items[i].x;
+            int ay = pool->items[i].y;
+            if (ax < mid_x && ay < mid_y) c_nw++;
+            else if (ax >= mid_x && ay < mid_y) c_ne++;
+            else if (ax < mid_x && ay >= mid_y) c_sw++;
+            else c_se++;
+        }
+
+        /* Pick quadrant with lowest agent count */
+        int target_qx = 0, target_qy = 0;
+        int min_c = c_nw;
+        if (c_ne < min_c) { min_c = c_ne; target_qx = 1; target_qy = 0; }
+        if (c_sw < min_c) { min_c = c_sw; target_qx = 0; target_qy = 1; }
+        if (c_se < min_c) { min_c = c_se; target_qx = 1; target_qy = 1; }
+
+        int goal_x = (target_qx == 0) ? (mid_x / 2) : (mid_x + (w->width - mid_x) / 2);
+        int goal_y = (target_qy == 0) ? (mid_y / 2) : (mid_y + (w->height - mid_y) / 2);
+
+        for (size_t i = 0; i < pool->count; i++) {
+            Agent *ag = &pool->items[i];
+            if ((i % 3u) == 0u && (ag->moves_count % 5) == 0) {
+                int dx = 0, dy = 0;
+                if (ag->x < goal_x) dx = 1;
+                else if (ag->x > goal_x) dx = -1;
+
+                if (ag->y < goal_y) dy = 1;
+                else if (ag->y > goal_y) dy = -1;
+
+                if (dx == 0 && dy == 0) continue;
+
+                int nx = ag->x + dx;
+                int ny = ag->y + dy;
+                if (nx >= 0 && nx < w->width && ny >= 0 && ny < w->height) {
+                    int occupied = 0;
+                    for (size_t j = 0; j < pool->count; j++) {
+                        if (j != i && pool->items[j].x == nx && pool->items[j].y == ny) {
+                            occupied = 1;
+                            break;
+                        }
+                    }
+                    if (!occupied) {
+                        ag->x = nx;
+                        ag->y = ny;
+                        ag->moves_count++;
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 int agent_total_errors(const Agent *a) {
