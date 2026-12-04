@@ -1,6 +1,8 @@
 #include "report.h"
 #include <stdio.h>
 
+extern int agent_telemetry_summary(const AgentPool *pool, int ticks, char *buf, size_t cap);
+
 static void write_report_stream(FILE *out, const World *w, const AgentPool *pool, int total_ticks, unsigned int seed) {
     if (!out || !w || !pool) return;
 
@@ -47,6 +49,16 @@ void report_print_and_save(const World *w, const AgentPool *pool, int total_tick
         if (fp) {
             write_report_stream(fp, w, pool, total_ticks, seed);
             fclose(fp);
+        }
+    }
+
+    char telem_buf[256];
+    if (agent_telemetry_summary(pool, total_ticks, telem_buf, sizeof(telem_buf)) > 0) {
+        printf("%s\n", telem_buf);
+        FILE *rf = fopen("sim_report.txt", "a");
+        if (rf) {
+            fprintf(rf, "%s\n", telem_buf);
+            fclose(rf);
         }
     }
 }

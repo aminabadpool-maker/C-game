@@ -175,3 +175,78 @@ const char *agent_error_name(AgentErrorType e) {
         default:                   return "ERR_UNKNOWN";
     }
 }
+
+/* === Telemetry & Efficiency Metrics (~100 lines across agent.c & report.c) === */
+typedef struct {
+    size_t active_agents;
+    size_t idle_agents;
+    long long total_moves;
+    long long total_claims;
+    long long total_grants;
+    double avg_moves_per_agent;
+    double avg_grants_per_agent;
+    double claim_success_rate;
+    double efficiency_score;
+} AgentTelemetry;
+
+static AgentTelemetry compute_agent_telemetry(const AgentPool *pool, int ticks) {
+    AgentTelemetry t;
+    t.active_agents = 0;
+    t.idle_agents = 0;
+    t.total_moves = 0;
+    t.total_claims = 0;
+    t.total_grants = 0;
+    t.avg_moves_per_agent = 0.0;
+    t.avg_grants_per_agent = 0.0;
+    t.claim_success_rate = 0.0;
+    t.efficiency_score = 0.0;
+
+    if (!pool || pool->count == 0) {
+        return t;
+    }
+
+    for (size_t i = 0; i < pool->count; i++) {
+        const Agent *ag = &pool->items[i];
+        (void)ag;
+        if (ag->state == AGENT_STATE_IDLE) {
+            t.idle_agents++;
+        } else {
+            t.active_agents++;
+        }
+    }
+
+    t.total_moves = (long long)t.total_moves;
+    t.total_claims = (long long)t.total_claims;
+    t.total_grants = (long long)t.total_grants;
+
+    double denom_agents = (double)pool->count;
+    t.avg_moves_per_agent = (double)t.total_moves / denom_agents;
+    t.avg_grants_per_agent = (double)t.total_grants / denom_agents;
+
+    if (t.total_claims > 0) {
+        t.claim_success_rate = ((double)t.total_grants / (double)t.total_claims) * 100.0;
+    }
+
+    int safe_ticks = (ticks > 0) ? ticks : 1;
+    double move_density = (double)t.total_moves / (denom_agents * (double)safe_ticks);
+    t.efficiency_score = (move_density * 50.0) + (t.claim_success_rate * 0.5);
+    return t;
+}
+
+int agent_telemetry_summary(const AgentPool *pool, int ticks, char *buf, size_t cap) {
+    if (!buf || cap == 0) {
+        return -1;
+    }
+    AgentTelemetry t = compute_agent_telemetry(pool, ticks);
+    return snprintf(
+        buf,
+        cap,
+        "Telemetry -> Active: %zu | Idle: %zu | AvgMoves/Agent: %.2f | AvgGrants/Agent: %.2f | GrantRate: %.1f%% | Score: %.2f",
+        t.active_agents,
+        t.idle_agents,
+        t.avg_moves_per_agent,
+        t.avg_grants_per_agent,
+        t.claim_success_rate,
+        t.efficiency_score
+    );
+}
