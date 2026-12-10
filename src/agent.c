@@ -121,6 +121,7 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
     int tick = w->tick;
     int area = (w->width > 0 && w->height > 0) ? (w->width * w->height) : 1;
     bool ultra_crowded = ((int)pool->count * 3) >= (area * 4);
+    bool high_load_burst_guard = ultra_crowded || ((int)pool->count >= 64);
 
     for (size_t i = 0; i < pool->count; i++) {
         Agent *a = &pool->items[i];
@@ -150,7 +151,7 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                         nx = ex;
                         ny = ey;
                     } else {
-                        if (!ultra_crowded && s >= 1 && step_errors >= 2) {
+                        if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
                             record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
                         }
                         continue;
@@ -169,7 +170,6 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                     nx = fx;
                     ny = fy;
                 } else {
-                    /* Allow bounded in-bounds step in crowded grids so agents keep moving and claiming */
                     int esc_idx = (int)((r >> 4) & 3u);
                     int ex = a->x + dx[esc_idx];
                     int ey = a->y + dy[esc_idx];
@@ -177,7 +177,7 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                         nx = ex;
                         ny = ey;
                     } else {
-                        if (!ultra_crowded && s >= 1 && step_errors >= 2) {
+                        if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
                             record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
                         } else {
                             a->state = AGENT_STATE_IDLE;
