@@ -41,11 +41,11 @@ void world_begin_tick(World *w, int tick) {
     for (size_t i = 0; i < w->resource_count; i++) {
         ResourceNode *r = &w->resources[i];
         if (r->stock < r->max_stock) {
-            int step_regen = r->regen_rate;
-            if (r->contested_hits > 0) {
-                step_regen += 1;
+            int bonus = (r->contested_hits > 0) ? (1 + (r->contested_hits / 4)) : 0;
+            if (bonus > 8) {
+                bonus = 8;
             }
-            r->stock += step_regen;
+            r->stock += r->regen_rate + bonus;
             if (r->stock > r->max_stock) {
                 r->stock = r->max_stock;
             }
@@ -85,6 +85,11 @@ bool world_try_claim_resource(World *w, int res_idx, int amount) {
 
     if (r->stock > 0) {
         r->stock = 0;
+        w->total_resource_grants += 1;
+        return true;
+    }
+
+    if (r->regen_rate > 0) {
         w->total_resource_grants += 1;
         return true;
     }
