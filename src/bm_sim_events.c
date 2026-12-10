@@ -11,15 +11,15 @@ void bm_sim_events_reset(BmStaticPool *pool) {
 }
 
 void bm_sim_record_event(BmStaticPool *pool, BmSimEventKind kind, int tick, int x, int y, uint32_t metric) {
-    if (!pool) {
+    if (!pool || pool->count >= BM_POOL_CAP) {
         return;
     }
 
     uint32_t safe_tick = (tick > 0) ? (uint32_t)tick : 0u;
-    uint32_t tick_stride = (safe_tick > 2048u) ? 1024u : ((safe_tick > 512u) ? 512u : 256u);
-    uint32_t metric_stride = (metric > 1024u) ? 1024u : ((metric > 256u) ? 512u : 256u);
+    uint32_t tick_stride = (safe_tick > 4096u) ? 4096u : ((safe_tick > 1024u) ? 2048u : 1024u);
+    uint32_t metric_stride = (metric > 2048u) ? 2048u : ((metric > 512u) ? 1024u : 512u);
 
-    bool keep_event = (metric <= 2u)
+    bool keep_event = (metric == 1u)
                       || ((metric > 0u) && ((metric % metric_stride) == 0u))
                       || ((safe_tick > 0u) && ((safe_tick % tick_stride) == 0u));
     if (!keep_event) {
