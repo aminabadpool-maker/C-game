@@ -14,6 +14,7 @@ void world_init(World *w, int width, int height, size_t resource_count, unsigned
     w->total_collisions = 0;
     w->total_resource_grants = 0;
     w->total_resource_starved = 0;
+    bm_sim_events_reset(&w->event_pool);
 
     if (resource_count > MAX_RESOURCES) {
         resource_count = MAX_RESOURCES;

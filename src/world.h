@@ -2,6 +2,7 @@
 #define WORLD_H
 
 #include <stdbool.h>
+#include "bm_sim_events.h"
 #include <stddef.h>
 
 #define WORLD_MAX_W 100
@@ -27,6 +28,7 @@ typedef struct {
     int total_collisions;
     int total_resource_grants;
     int total_resource_starved;
+    BmStaticPool event_pool;
 } World;
 
 void world_init(World *w, int width, int height, size_t resource_count, unsigned int seed);
