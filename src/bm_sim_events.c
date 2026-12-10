@@ -1,6 +1,7 @@
 #include "bm_sim_events.h"
-#include <stdio.h>
 #include "bm_diag.h"
+#include <stdbool.h>
+#include <stdio.h>
 
 void bm_sim_events_reset(BmStaticPool *pool) {
     if (!pool) {
@@ -14,7 +15,6 @@ void bm_sim_record_event(BmStaticPool *pool, BmSimEventKind kind, int tick, int 
         return;
     }
 
-    /* Record initial milestones and sampled telemetry under heavy load */
     uint32_t safe_tick = (tick > 0) ? (uint32_t)tick : 0u;
     bool keep_event = (metric <= 2u) || ((metric % 64u) == 0u) || ((safe_tick % 128u) == 0u);
     if (!keep_event) {
