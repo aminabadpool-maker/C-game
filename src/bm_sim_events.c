@@ -13,8 +13,15 @@ void bm_sim_record_event(BmStaticPool *pool, BmSimEventKind kind, int tick, int 
     if (!pool) {
         return;
     }
-    BmSlot slot;
+
+    /* Record initial milestones and sampled telemetry under heavy load */
     uint32_t safe_tick = (tick > 0) ? (uint32_t)tick : 0u;
+    bool keep_event = (metric <= 2u) || ((metric % 64u) == 0u) || ((safe_tick % 128u) == 0u);
+    if (!keep_event) {
+        return;
+    }
+
+    BmSlot slot;
     slot.id = ((uint32_t)kind * 1000000u) + (safe_tick % 1000000u);
     slot.x = (int32_t)x;
     slot.y = (int32_t)y;
