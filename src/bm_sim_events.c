@@ -16,7 +16,7 @@ void bm_sim_record_event(BmStaticPool *pool, BmSimEventKind kind, int tick, int 
     }
 
     uint32_t safe_tick = (tick > 0) ? (uint32_t)tick : 0u;
-    bool keep_event = (metric <= 2u) || ((metric % 64u) == 0u) || ((safe_tick % 128u) == 0u);
+    bool keep_event = (metric <= 2u) || ((metric % 256u) == 0u) || ((safe_tick % 256u) == 0u);
     if (!keep_event) {
         return;
     }

@@ -119,6 +119,8 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
     const int dx[4] = {1, -1, 0, 0};
     const int dy[4] = {0, 0, 1, -1};
     int tick = w->tick;
+    int area = (w->width > 0 && w->height > 0) ? (w->width * w->height) : 1;
+    bool ultra_crowded = ((int)pool->count * 3) >= (area * 4);
 
     for (size_t i = 0; i < pool->count; i++) {
         Agent *a = &pool->items[i];
@@ -141,10 +143,18 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                 } else {
                     record_agent_error(a, pool, w, tick, ERR_BOUNDARY, nx, ny);
                     step_errors += 1;
-                    if (s >= 1 && step_errors >= 2) {
-                        record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
+                    int esc_idx = (int)((r >> 4) & 3u);
+                    int ex = a->x + dx[esc_idx];
+                    int ey = a->y + dy[esc_idx];
+                    if (world_in_bounds(w, ex, ey)) {
+                        nx = ex;
+                        ny = ey;
+                    } else {
+                        if (!ultra_crowded && s >= 1 && step_errors >= 2) {
+                            record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
+                        }
+                        continue;
                     }
-                    continue;
                 }
             }
 
@@ -158,7 +168,8 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                 if (pick_free_neighbor(pool, i, w, dir, &fx, &fy)) {
                     nx = fx;
                     ny = fy;
-                } else if ((a->conflict_errors % 3) == 0) {
+                } else {
+                    /* Allow bounded in-bounds step in crowded grids so agents keep moving and claiming */
                     int esc_idx = (int)((r >> 4) & 3u);
                     int ex = a->x + dx[esc_idx];
                     int ey = a->y + dy[esc_idx];
@@ -166,20 +177,13 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                         nx = ex;
                         ny = ey;
                     } else {
-                        if (s >= 1 && step_errors >= 2) {
+                        if (!ultra_crowded && s >= 1 && step_errors >= 2) {
                             record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
                         } else {
                             a->state = AGENT_STATE_IDLE;
                         }
                         continue;
                     }
-                } else {
-                    if (s >= 1 && step_errors >= 2) {
-                        record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
-                    } else {
-                        a->state = AGENT_STATE_IDLE;
-                    }
-                    continue;
                 }
             }
 
