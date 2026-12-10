@@ -62,9 +62,10 @@ static bool pick_free_neighbor(const AgentPool *pool, size_t self_idx, const Wor
     const int dx[4] = {1, -1, 0, 0};
     const int dy[4] = {0, 0, 1, -1};
     const Agent *a = &pool->items[self_idx];
+    int salt = (int)(self_idx & 3u) + ((w ? w->tick : 0) & 3);
 
-    for (int alt = 1; alt <= 4; alt++) {
-        int idx = (start_dir + alt) & 3;
+    for (int alt = 0; alt < 4; alt++) {
+        int idx = (start_dir + salt + alt) & 3;
         int tx = a->x + dx[idx];
         int ty = a->y + dy[idx];
         if (world_in_bounds(w, tx, ty) && !cell_occupied_by_other(pool, self_idx, tx, ty)) {
@@ -142,15 +143,17 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                     nx = fx;
                     ny = fy;
                 } else {
-                    record_agent_error(a, pool, w, tick, ERR_BOUNDARY, nx, ny);
-                    step_errors += 1;
-                    int esc_idx = (int)((r >> 4) & 3u);
+                    int esc_idx = (int)(((r >> 4) + i + (unsigned int)tick) & 3u);
                     int ex = a->x + dx[esc_idx];
                     int ey = a->y + dy[esc_idx];
-                    if (world_in_bounds(w, ex, ey)) {
+                    if (world_in_bounds(w, ex, ey) && !cell_occupied_by_other(pool, i, ex, ey)) {
                         nx = ex;
                         ny = ey;
                     } else {
+                        if (!ultra_crowded || (tick % 4 == 0)) {
+                            record_agent_error(a, pool, w, tick, ERR_BOUNDARY, nx, ny);
+                        }
+                        step_errors += 1;
                         if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
                             record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
                         }
@@ -160,30 +163,23 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
             }
 
             if (cell_occupied_by_other(pool, i, nx, ny)) {
-                world_record_collision(w);
-                record_agent_error(a, pool, w, tick, ERR_CELL_CONFLICT, nx, ny);
-                step_errors += 1;
-
                 int fx = a->x;
                 int fy = a->y;
                 if (pick_free_neighbor(pool, i, w, dir, &fx, &fy)) {
                     nx = fx;
                     ny = fy;
                 } else {
-                    int esc_idx = (int)((r >> 4) & 3u);
-                    int ex = a->x + dx[esc_idx];
-                    int ey = a->y + dy[esc_idx];
-                    if (world_in_bounds(w, ex, ey)) {
-                        nx = ex;
-                        ny = ey;
-                    } else {
-                        if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
-                            record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
-                        } else {
-                            a->state = AGENT_STATE_IDLE;
-                        }
-                        continue;
+                    world_record_collision(w);
+                    if (!ultra_crowded || (tick % 4 == 0)) {
+                        record_agent_error(a, pool, w, tick, ERR_CELL_CONFLICT, nx, ny);
                     }
+                    step_errors += 1;
+                    if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
+                        record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
+                    } else {
+                        a->state = AGENT_STATE_IDLE;
+                    }
+                    continue;
                 }
             }
 
