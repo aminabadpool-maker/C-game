@@ -77,6 +77,24 @@ static bool pick_free_neighbor(const AgentPool *pool, size_t self_idx, const Wor
     return false;
 }
 
+static bool pick_any_bounded_neighbor(const Agent *a, const World *w,
+                                    int start_dir, int *out_x, int *out_y) {
+    const int dx[4] = {1, -1, 0, 0};
+    const int dy[4] = {0, 0, 1, -1};
+
+    for (int alt = 0; alt < 4; alt++) {
+        int idx = (start_dir + alt) & 3;
+        int tx = a->x + dx[idx];
+        int ty = a->y + dy[idx];
+        if (world_in_bounds(w, tx, ty)) {
+            *out_x = tx;
+            *out_y = ty;
+            return true;
+        }
+    }
+    return false;
+}
+
 void agent_pool_init(AgentPool *pool, const World *w, size_t count, unsigned int seed) {
     if (!pool) {
         return;
@@ -135,6 +153,7 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
             int dir = (int)(r & 3u);
             int nx = a->x + dx[dir];
             int ny = a->y + dy[dir];
+            bool allow_crowded_step = false;
 
             if (!world_in_bounds(w, nx, ny)) {
                 int fx = a->x;
@@ -143,17 +162,17 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                     nx = fx;
                     ny = fy;
                 } else {
-                    int esc_idx = (int)(((r >> 4) + i + (unsigned int)tick) & 3u);
-                    int ex = a->x + dx[esc_idx];
-                    int ey = a->y + dy[esc_idx];
-                    if (world_in_bounds(w, ex, ey) && !cell_occupied_by_other(pool, i, ex, ey)) {
-                        nx = ex;
-                        ny = ey;
+                    if (!ultra_crowded || (tick % 8 == 0)) {
+                        record_agent_error(a, pool, w, tick, ERR_BOUNDARY, nx, ny);
+                    }
+                    step_errors += 1;
+                    int bx = a->x;
+                    int by = a->y;
+                    if (pick_any_bounded_neighbor(a, w, (int)(((r >> 4) + i) & 3u), &bx, &by)) {
+                        nx = bx;
+                        ny = by;
+                        allow_crowded_step = ultra_crowded;
                     } else {
-                        if (!ultra_crowded || (tick % 4 == 0)) {
-                            record_agent_error(a, pool, w, tick, ERR_BOUNDARY, nx, ny);
-                        }
-                        step_errors += 1;
                         if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
                             record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
                         }
@@ -170,16 +189,30 @@ void agent_pool_step(AgentPool *pool, World *w, unsigned int *rng_state) {
                     ny = fy;
                 } else {
                     world_record_collision(w);
-                    if (!ultra_crowded || (tick % 4 == 0)) {
+                    if (!ultra_crowded || (tick % 8 == 0)) {
                         record_agent_error(a, pool, w, tick, ERR_CELL_CONFLICT, nx, ny);
                     }
                     step_errors += 1;
-                    if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
-                        record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
+                    if (ultra_crowded && allow_crowded_step) {
+                        /* Allow fallback hop in extreme crowding so movement & claims continue */
+                    } else if (!ultra_crowded) {
+                        int esc_idx = (int)((r >> 4) & 3u);
+                        int ex = a->x + dx[esc_idx];
+                        int ey = a->y + dy[esc_idx];
+                        if (world_in_bounds(w, ex, ey) && !cell_occupied_by_other(pool, i, ex, ey)) {
+                            nx = ex;
+                            ny = ey;
+                        } else {
+                            if (!high_load_burst_guard && s >= 1 && step_errors >= 2) {
+                                record_agent_error(a, pool, w, tick, ERR_BURST_OVERLOAD, a->x, a->y);
+                            } else {
+                                a->state = AGENT_STATE_IDLE;
+                            }
+                            continue;
+                        }
                     } else {
-                        a->state = AGENT_STATE_IDLE;
+                        continue;
                     }
-                    continue;
                 }
             }
 
